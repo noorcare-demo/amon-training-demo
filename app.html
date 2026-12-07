@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#714B67">
+<title>آمون · تطبيق المتدربة</title>
+<link rel="manifest" href="/manifest.json">
+<style>
+:root{--p:#714B67;--p2:#875A7B;--t:#00A09D;--bg:#f4f1f5;--tx:#2b2b33}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:"Tajawal","Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--tx);font-size:15px;padding-bottom:80px}
+header{background:var(--p);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:10}
+header .lg{width:30px;height:30px;border-radius:8px;background:#fff;color:var(--p);display:grid;place-items:center;font-weight:800}
+header .t{font-weight:700}
+header .sp{flex:1}
+.badge{font-size:11px;padding:4px 9px;border-radius:12px;background:rgba(255,255,255,.18)}
+.badge.off{background:#d9534f}
+main{padding:14px}
+.card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.07)}
+.card h3{margin:0 0 10px;font-size:15px;color:var(--p)}
+select,textarea,input{width:100%;font-family:inherit;font-size:15px;padding:12px;border:1px solid #d8d3da;border-radius:10px;background:#fff}
+button{font-family:inherit;font-size:16px;border:none;border-radius:12px;padding:16px;width:100%;font-weight:700;color:#fff;background:var(--p);margin-bottom:10px}
+button.alt{background:var(--t)}
+button.ghost{background:#fff;color:var(--p);border:1.5px solid var(--p)}
+button:active{transform:scale(.985)}
+.row{display:flex;gap:10px}
+.row button{margin-bottom:0}
+.stat{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px dashed #e6e0e8;font-size:14px}
+.stat:last-child{border:none}
+.stat b{font-variant-numeric:tabular-nums}
+.muted{color:#7c7c8a;font-size:12.5px;line-height:1.8}
+.pending{background:#fdf2e2;border:1px solid #f0d9b5;border-radius:10px;padding:10px;font-size:13px;color:#7d5410;margin-bottom:12px}
+.ok{background:#e9f7ec;border:1px solid #c7e8cf;color:#1e6b31;border-radius:10px;padding:10px;font-size:13px;margin-bottom:12px}
+.log{font-size:12.5px;color:#6b6b78;max-height:130px;overflow:auto}
+.log div{padding:5px 0;border-bottom:1px dashed #eee}
+.toast{position:fixed;bottom:16px;right:16px;left:16px;background:#2b2b33;color:#fff;padding:13px;border-radius:12px;text-align:center;font-size:14px;opacity:0;transition:.25s;z-index:50}
+.toast.show{opacity:1}
+.toast.bad{background:#a52a26}.toast.ok{background:#1e7b34}
+</style>
+</head>
+<body>
+<header><span class="lg">آ</span><span class="t">تطبيق المتدربة</span><span class="sp"></span><span class="badge" id="net">متصل</span></header>
+<main>
+  <div id="pendingBox"></div>
+  <div class="card">
+    <h3>المتدربة</h3>
+    <select id="who" onchange="pick()"></select>
+    <div class="muted" id="whoInfo" style="margin-top:8px"></div>
+  </div>
+
+  <div class="card">
+    <h3>استلام الطقم</h3>
+    <button onclick="send('kit_receipt',1,'استلام طقم')">📦 سجّل استلام طقم</button>
+    <div class="muted">يُسجل مرة لكل طقم تستلمينه، ويظهر عند المدربة في الباك أوفيس.</div>
+  </div>
+
+  <div class="card">
+    <h3>تحديث الإنجاز</h3>
+    <div class="row" style="margin-bottom:10px">
+      <button onclick="send('completion',1,'قطعة واحدة')">+1 قطعة</button>
+      <button class="alt" onclick="send('completion',5,'خمس قطع')">+5 قطع</button>
+    </div>
+    <input id="note" placeholder="ملاحظة اختيارية (اسم القطعة / الوحدة)">
+  </div>
+
+  <div class="card">
+    <h3>طلب دعم</h3>
+    <textarea id="sup" rows="3" placeholder="اكتبي المشكلة اللي قابلتك"></textarea>
+    <div style="height:8px"></div>
+    <button class="ghost" onclick="send('support',0,document.getElementById('sup').value);document.getElementById('sup').value=''">إرسال طلب الدعم</button>
+  </div>
+
+  <div class="card">
+    <h3>مؤشرات الأجر</h3>
+    <div id="wage"></div>
+  </div>
+
+  <div class="card">
+    <h3>آخر ما سجلتيه</h3>
+    <div class="log" id="log"></div>
+  </div>
+  <div class="muted" style="text-align:center;margin:8px 0 20px">البيانات محفوظة على الجهاز وتُزامن تلقائيًا<br>آمون · <span id="doc">AMON-TRN-YTH-072</span></div>
+</main>
+<div class="toast" id="toast"></div>
+<script>
+const LS = { queue: 'amon_queue', who: 'amon_who', state: 'amon_state', mine: 'amon_mine' };
+const q = () => JSON.parse(localStorage.getItem(LS.queue) || '[]');
+const setQ = (v) => localStorage.setItem(LS.queue, JSON.stringify(v));
+let state = JSON.parse(localStorage.getItem(LS.state) || 'null');
+
+function toast(m, k){ const t=document.getElementById('toast'); t.textContent=m; t.className='toast show '+(k||''); clearTimeout(t._h); t._h=setTimeout(()=>t.className='toast',2400); }
+function net(){ const on = navigator.onLine; const b=document.getElementById('net'); b.textContent = on ? 'متصل' : 'أوفلاين'; b.className='badge'+(on?'':' off'); }
+window.addEventListener('online',()=>{ net(); flush(); });
+window.addEventListener('offline', net);
+
+async function loadState(){
+  try {
+    const r = await fetch('/api/state'); state = await r.json();
+    localStorage.setItem(LS.state, JSON.stringify(state));
+  } catch(e){ /* offline: use cache */ }
+  fillWho();
+}
+function fillWho(){
+  const sel = document.getElementById('who');
+  if (!state) { sel.innerHTML = '<option>لا توجد بيانات محفوظة</option>'; return; }
+  sel.innerHTML = state.trainees.map(t=>`<option value="${t.id}">${t.code} — ${t.name}</option>`).join('');
+  const saved = localStorage.getItem(LS.who);
+  if (saved && state.trainees.some(t=>t.id===saved)) sel.value = saved;
+  pick();
+}
+function pick(){
+  const id = document.getElementById('who').value;
+  localStorage.setItem(LS.who, id);
+  const t = state && state.trainees.find(x=>x.id===id);
+  document.getElementById('whoInfo').textContent = t ? `${t.track==='cadet'?'المسار التمهيدي':'المسار التطبيقي'} · الحضور ${t.attendance.pct}% · ${t.consent?'موافقة ولي الأمر مسجلة':'بانتظار موافقة ولي الأمر'}` : '';
+  renderWage(); renderLog(); renderPending();
+}
+function mine(){ return JSON.parse(localStorage.getItem(LS.mine) || '[]'); }
+function addMine(e){ const a = mine(); a.unshift(e); localStorage.setItem(LS.mine, JSON.stringify(a.slice(0,40))); }
+function renderLog(){
+  const id = document.getElementById('who').value;
+  const labels = {kit_receipt:'استلام طقم',completion:'إنجاز',support:'طلب دعم'};
+  const items = mine().filter(e=>e.traineeId===id);
+  document.getElementById('log').innerHTML = items.length ? items.map(e=>`<div>${labels[e.type]||e.type}${e.qty?' +'+e.qty:''} ${e.note?'· '+e.note:''} <span style="float:left">${e.synced?'✓ متزامن':'⏳ في الانتظار'}</span></div>`).join('') : '<div>لسه مفيش سجلات</div>';
+}
+function renderWage(){
+  const id = document.getElementById('who').value;
+  const evs = (state ? state.appEvents : []).filter(e=>e.traineeId===id);
+  const pieces = evs.filter(e=>e.type==='completion').reduce((a,e)=>a+(e.qty||0),0);
+  const kits = evs.filter(e=>e.type==='kit_receipt').length;
+  const rate = 95; // wage per piece from the standard-minutes model (95 min)
+  document.getElementById('wage').innerHTML = `
+    <div class="stat"><span>قطع مسجلة</span><b>${pieces}</b></div>
+    <div class="stat"><span>أطقم مستلمة</span><b>${kits}</b></div>
+    <div class="stat"><span>أجر تقديري (ω = ${rate} جنيه/قطعة)</span><b>${pieces*rate} جنيه</b></div>
+    <div class="muted" style="margin-top:8px">المؤشر تقديري للتدريب فقط، ويعتمد على تسجيل الإنجاز على التطبيق.</div>`;
+}
+function renderPending(){
+  const n = q().length;
+  document.getElementById('pendingBox').innerHTML = n ? `<div class="pending">⏳ ${n} سجل في انتظار المزامنة — هيتزامن أول ما الشبكة ترجع.</div>` : '';
+}
+async function send(type, qty, note){
+  const id = document.getElementById('who').value;
+  if (!id) return toast('اختاري المتدربة', 'bad');
+  const ev = { traineeId:id, type, qty, note: note||'', at: new Date().toISOString().slice(0,19) };
+  if (navigator.onLine) {
+    try {
+      const r = await fetch('/api/app-event', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(ev)});
+      if (!r.ok) throw new Error('bad');
+      ev.synced = true; addMine(ev); toast('تم التسجيل ووصل للباك أوفيس', 'ok');
+      await loadState();
+      return;
+    } catch(e){ /* fall through to queue */ }
+  }
+  const queue = q(); queue.push(ev); setQ(queue);
+  ev.synced = false; addMine(ev); toast('اتحفظ على الجهاز — هيتزامن لما النت يرجع', 'ok');
+  renderPending(); renderLog();
+}
+async function flush(){
+  const queue = q();
+  if (!queue.length) return;
+  try {
+    const r = await fetch('/api/sync', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({events:queue})});
+    if (!r.ok) return;
+    setQ([]); renderPending();
+    const m = mine().map(e=>({...e, synced:true})); localStorage.setItem(LS.mine, JSON.stringify(m));
+    renderLog(); toast('تمت مزامنة '+queue.length+' سجل', 'ok');
+    await loadState();
+  } catch(e){}
+}
+net(); loadState().then(()=>{ renderPending(); });
+setInterval(()=>{ if(navigator.onLine) flush(); }, 20000);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
+</script>
+</body>
+</html>
